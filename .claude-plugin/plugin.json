@@ -1,0 +1,16 @@
+{
+  "name": "anyflow",
+  "description": "User flows as real-size screens joined by arrows, kept in Git as a flow folder and opened on the AnyFeedback canvas, where people comment on screens and arrows and choose versions while the agent edits the files.",
+  "version": "1.0.0",
+  "author": {
+    "name": "AnyFlow contributors"
+  },
+  "license": "PolyForm-Shield-1.0.0",
+  "repository": "https://github.com/mindtec-victorf/anyflow",
+  "keywords": [
+    "flow",
+    "prototype",
+    "canvas",
+    "comments"
+  ]
+}

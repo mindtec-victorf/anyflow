@@ -1,0 +1,12 @@
+{
+  "name": "anyflow",
+  "owner": { "name": "AnyFlow contributors" },
+  "plugins": [
+    {
+      "name": "anyflow",
+      "source": "./",
+      "description": "User flows as screens and arrows, kept in Git and reviewed on the AnyFeedback canvas."
+    }
+  ],
+  "metadata": { "description": "AnyFlow — map a user flow, comment on screens and arrows, choose versions." }
+}
