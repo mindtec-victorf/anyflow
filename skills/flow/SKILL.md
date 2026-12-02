@@ -30,6 +30,22 @@ $AF check --flow flows/import
 - **Arrows:** `--selector` names the element of the source screen the arrow leaves from (the button or link the person uses); `--logic` is the condition, shown on hover.
 - **Sizes:** `--width` and `--height` in px (defaults 1440 × 900).
 
+## 1a. How the back end works (optional)
+
+When the flow needs the back end explained, describe it in the same folder; the canvas gets a **Wireframes | Back-end** switch with the nodes as cards, the wires numbered by step and a step-by-step panel:
+
+```bash
+$AF add-node --flow flows/import --id req --kind request --title "POST /imports" --row "body=CSV file"
+$AF add-node --flow flows/import --id api --kind server --title "imports-api" --code "parse(csv)"
+$AF add-node --flow flows/import --id db --kind db --title "participants" --row "id=uuid" --row "email=text"
+$AF add-step --flow flows/import --title "The app uploads the file" --text "The CSV goes to the API with the user's token."
+$AF add-wire --flow flows/import --from req --to api --label HTTPS --step 1
+$AF add-step --flow flows/import --title "Save the rows" --text "One INSERT per row, in one transaction."
+$AF add-wire --flow flows/import --from api --to db --label INSERT --step 2
+```
+
+Kinds: request, server, service, queue, worker, db, external. `add-step` prints the step's `number`; give it to the wires of that step. When a decision about the back end is yours to ask, post it on the node or wire with AnyFeedback's `ask --node`/`--wire`, with `--option` for the known answers.
+
 ## 2. Versions
 
 To propose another version of a screen, copy its HTML, change it and add it as a variant:

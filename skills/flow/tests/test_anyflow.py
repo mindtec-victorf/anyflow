@@ -91,6 +91,22 @@ def test_refuses_bad_changes(env, tmp_path, pages, args, message):
     assert (flow / "flow.json").read_text(encoding="utf-8") == before
 
 
+def test_builds_a_backend_that_checks(env, tmp_path, pages):
+    flow = tmp_path / "f"
+    build(env, flow, pages)
+    run(env, "add-node", "--flow", flow, "--id", "api", "--kind", "server", "--title", "orders-api", "--row", "runtime=Rust", "--code", "validate(body)")
+    run(env, "add-node", "--flow", flow, "--id", "db", "--kind", "db", "--title", "orders", "--row", "id=uuid", "--row", "url=a=b")
+    assert run(env, "add-step", "--flow", flow, "--title", "Save", "--text", "One INSERT")["number"] == 1
+    wire = run(env, "add-wire", "--flow", flow, "--from", "api", "--to", "db", "--label", "INSERT", "--step", 1)
+    assert wire == {"id": "api-db", "from": "api", "to": "db", "label": "INSERT", "step": 1}
+    b = json.loads((flow / "flow.json").read_text(encoding="utf-8"))["backend"]
+    assert b["nodes"][1]["rows"] == [["id", "uuid"], ["url", "a=b"]] and b["nodes"][0]["code"] == "validate(body)"
+    assert run(env, "check", "--flow", flow)["ok"]
+    assert "no node" in run(env, "add-wire", "--flow", flow, "--from", "api", "--to", "nope", ok=False)["error"]
+    assert "taken" in run(env, "add-node", "--flow", flow, "--id", "db", "--kind", "db", "--title", "x", ok=False)["error"]
+    assert "key=value" in run(env, "add-node", "--flow", flow, "--id", "q", "--kind", "queue", "--title", "x", "--row", "bad", ok=False)["error"]
+
+
 def test_check_reports_a_file_outside_the_folder(env, tmp_path, pages):
     flow = tmp_path / "f"
     build(env, flow, pages)
