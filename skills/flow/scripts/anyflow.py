@@ -9,6 +9,7 @@ from pathlib import Path
 
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 MIN_ANYFEEDBACK = (1, 1, 0)
+KINDS = ("request", "server", "service", "queue", "worker", "db", "external")
 
 
 class Fail(Exception):
@@ -172,6 +173,72 @@ def add_edge(folder: Path, src: str, dst: str, label: str, logic: str | None, se
     return edge
 
 
+def _backend(data: dict) -> dict:
+    """Return the `backend` section of the flow `data`, creating it with empty nodes, wires and steps when missing."""
+    b = data.setdefault("backend", {})
+    for key in ("nodes", "wires", "steps"):
+        b.setdefault(key, [])
+    return b
+
+
+def add_node(folder: Path, nid: str, kind: str, title: str, rows: list[str], code: str | None) -> dict:
+    """Add the back-end node `nid` of `kind` (one of KINDS) titled `title` to the flow in `folder` and return it: each item of `rows`
+    is "key=value" and becomes a [key, value] pair, and `code` is shown in monospace; raise Fail for an unknown kind, a row without
+    "=", or an invalid or taken id."""
+    if kind not in KINDS:
+        raise Fail(f"kind must be one of {', '.join(KINDS)}: {kind!r}")
+    if any("=" not in r for r in rows):
+        raise Fail("each --row must be key=value")
+    data = _read(folder)
+    b = _backend(data)
+    if any(n.get("id") == _id(nid, "node") for n in b["nodes"]):
+        raise Fail(f"node id {nid!r} is taken")
+    node = {"id": nid, "kind": kind, "title": title, "rows": [r.split("=", 1) for r in rows]}
+    if code:
+        node["code"] = code
+    b["nodes"].append(node)
+    _write(folder, data)
+    return node
+
+
+def add_wire(folder: Path, src: str, dst: str, label: str, step: int | None, wid: str | None) -> dict:
+    """Add a back-end wire from node `src` to node `dst` to the flow in `folder` and return it: id `wid` or "<src>-<dst>" (with -2,
+    -3… when taken), `label` shown on it and `step` the number (from 1) of the step it belongs to; raise Fail when a node is
+    unknown, the step is below 1 or the id is invalid or taken."""
+    data = _read(folder)
+    b = _backend(data)
+    nodes = {n.get("id") for n in b["nodes"]}
+    for n in (src, dst):
+        if n not in nodes:
+            raise Fail(f"no node {n!r}")
+    if step is not None and step < 1:
+        raise Fail("--step must be 1 or more")
+    taken = {w.get("id") for w in b["wires"]}
+    if wid:
+        if _id(wid, "wire") in taken:
+            raise Fail(f"wire id {wid!r} is taken")
+    else:
+        wid, n = f"{src}-{dst}", 2
+        while wid in taken:
+            wid, n = f"{src}-{dst}-{n}", n + 1
+    wire = {"id": wid, "from": src, "to": dst, "label": label}
+    if step is not None:
+        wire["step"] = step
+    b["wires"].append(wire)
+    _write(folder, data)
+    return wire
+
+
+def add_step(folder: Path, title: str, text: str) -> dict:
+    """Append a step titled `title` explaining `text` to the back-end steps of the flow in `folder` and return it with its
+    `number` (from 1), the value wires of that step carry in `step`."""
+    data = _read(folder)
+    steps = _backend(data)["steps"]
+    steps.append({"title": title, "text": text})
+    _write(folder, data)
+    return {"number": len(steps), "title": title, "text": text}
+
+
 def check(folder: Path) -> dict:
     """Validate the flow in `folder` with AnyFeedback's own loader (unique valid ids, arrows between existing screens, files inside
     the folder and at most 20 MB, `chosen` naming a version) and return {ok, screens, edges}; raise Fail with the first problem."""
@@ -185,7 +252,7 @@ def check(folder: Path) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse `argv` (init, add-screen, add-variant, add-edge, check or open), run the verb, print its answer as one JSON line and
+    """Parse `argv` (init, add-screen, add-variant, add-edge, add-node, add-wire, add-step, check or open), run the verb, print its answer as one JSON line and
     return 0; on a Fail, print {"error": message} and return 1."""
     ap = argparse.ArgumentParser(prog="anyflow", description="Build a flow folder and open it on an AnyFeedback canvas.")
     sub = ap.add_subparsers(dest="verb", required=True)
@@ -203,6 +270,14 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("add-edge", help="add an arrow between two screens")
     s.add_argument("--flow", required=True); s.add_argument("--from", dest="src", required=True); s.add_argument("--to", dest="dst", required=True)
     s.add_argument("--label", required=True); s.add_argument("--logic"); s.add_argument("--selector"); s.add_argument("--id")
+    s = sub.add_parser("add-node", help="add a back-end node (request, server, service, queue, worker, db or external)")
+    s.add_argument("--flow", required=True); s.add_argument("--id", required=True); s.add_argument("--kind", required=True, choices=KINDS)
+    s.add_argument("--title", required=True); s.add_argument("--row", action="append", default=[], help="key=value, repeatable"); s.add_argument("--code")
+    s = sub.add_parser("add-wire", help="add a back-end wire between two nodes")
+    s.add_argument("--flow", required=True); s.add_argument("--from", dest="src", required=True); s.add_argument("--to", dest="dst", required=True)
+    s.add_argument("--label", default=""); s.add_argument("--step", type=int); s.add_argument("--id")
+    s = sub.add_parser("add-step", help="append a step to the back-end step-by-step")
+    s.add_argument("--flow", required=True); s.add_argument("--title", required=True); s.add_argument("--text", default="")
     s = sub.add_parser("check", help="validate flow.json and its files")
     s.add_argument("--flow", required=True)
     s = sub.add_parser("open", help="open the flow on an AnyFeedback canvas linked to a chat and print its URL")
@@ -220,6 +295,12 @@ def main(argv: list[str] | None = None) -> int:
             out = add_variant(folder, a.screen, a.id, a.label, a.file, a.url, a)
         elif a.verb == "add-edge":
             out = add_edge(folder, a.src, a.dst, a.label, a.logic, a.selector, a.id)
+        elif a.verb == "add-node":
+            out = add_node(folder, a.id, a.kind, a.title, a.row, a.code)
+        elif a.verb == "add-wire":
+            out = add_wire(folder, a.src, a.dst, a.label, a.step, a.id)
+        elif a.verb == "add-step":
+            out = add_step(folder, a.title, a.text)
         elif a.verb == "check":
             out = check(folder)
         else:
