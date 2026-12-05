@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **License:** changed from PolyForm Shield 1.0.0 to AGPL-3.0, with a commercial license available.
+
 ## 1.0.0
 
 AnyFlow maps a user flow as real-size screens joined by arrows, kept in Git and reviewed on the AnyFeedback canvas.
